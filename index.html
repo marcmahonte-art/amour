@@ -940,7 +940,7 @@
       position: absolute;
       inset: 0;
       clip-path: inset(0 0 0 100%);
-      transition: clip-path 0.72s var(--ease);
+      transition: clip-path 0.36s cubic-bezier(.65, 0, .35, 1);
       will-change: clip-path;
       z-index: 1;
     }
@@ -1052,6 +1052,7 @@
       height: 100vh;
       min-height: 620px;
       overflow: hidden;
+      clip-path: inset(0);
       background: var(--black);
       color: var(--white);
       border-top: 1px solid var(--line-dark);
@@ -1060,12 +1061,14 @@
     }
 
     .contact-bg {
-      position: absolute;
-      inset: -10% 0;
-      height: 120%;
-      width: 100%;
+      position: fixed;
+      left: 0;
+      right: 0;
+      top: -5vh;
+      height: 110vh;
       will-change: transform;
       z-index: 1;
+      pointer-events: none;
     }
 
     .contact-bg img {
@@ -2183,32 +2186,35 @@
       });
     }
 
-    const SCRAMBLE_GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789·—";
+    const SCRAMBLE_GLYPHS = "!<>-_\\/[]{}=+*^?#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     function scrambleText(el, targetText, duration = 340) {
       if (prefersReducedMotion) {
         el.textContent = targetText;
         return;
       }
       const start = performance.now();
-      const len = targetText.length;
+      const total = targetText.length;
       function tick(now) {
-        const p = Math.min(1, (now - start) / duration);
-        const resolved = Math.floor(p * len);
-        let out = "";
-        for (let i = 0; i < len; i++) {
-          if (targetText[i] === " ") {
-            out += " ";
-          } else if (i < resolved) {
-            out += targetText[i];
+        const k = Math.min(1, (now - start) / duration);
+        let html = "";
+        for (let i = 0; i < total; i++) {
+          const ch = targetText[i];
+          if (ch === " ") {
+            html += " ";
+          } else if (i / total < k * 1.15 - 0.1) {
+            html += ch;
           } else {
-            out += SCRAMBLE_GLYPHS[Math.floor(Math.random() * SCRAMBLE_GLYPHS.length)];
+            const g = SCRAMBLE_GLYPHS[Math.floor(Math.random() * SCRAMBLE_GLYPHS.length)];
+            html += `<span style="opacity:.55">${g}</span>`;
           }
         }
-        el.textContent = out;
-        if (p < 1) {
+        el.innerHTML = html;
+        el.style.textShadow = `${((1 - k) * 3).toFixed(2)}px 0 rgba(242,238,232,.35)`;
+        if (k < 1) {
           requestAnimationFrame(tick);
         } else {
           el.textContent = targetText;
+          el.style.textShadow = "";
         }
       }
       requestAnimationFrame(tick);
@@ -2379,17 +2385,16 @@
           closestIdx = i;
         }
 
-        const maxRot = prefersReducedMotion ? 0 : (mobile ? 12 : 26);
-        const rotY = Math.max(-maxRot, Math.min(maxRot, -distNorm * maxRot));
-        const origin = distNorm >= 0 ? "left center" : "right center";
-        const scale = 1 - Math.min(0.1, Math.abs(distNorm) * 0.08);
+        const d = (slideCenter - vw / 2) / vw;
+        const rot = prefersReducedMotion ? 0 : Math.max(-62, Math.min(32, d < 0 ? d * 120 : d * 70));
+        const origin = d < 0 ? "100% 50%" : "0% 50%";
 
         slide.style.transformOrigin = origin;
-        slide.style.transform = `translate3d(${x}px, 0, 0) rotateY(${rotY}deg) scale(${scale})`;
+        slide.style.transform = `translate3d(${x}px, 0, 0) perspective(${vw * 0.9}px) rotateY(${rot}deg)`;
 
         const info = slide.querySelector(".project-info");
         if (info) {
-          info.style.opacity = String(Math.max(0.15, 1 - Math.abs(distNorm) * 1.15));
+          info.style.opacity = String(Math.max(0.12, Math.min(1, 1 - Math.abs((x - baseLeft) / slidePitch) * 1.1)));
         }
       });
 
@@ -2434,7 +2439,7 @@
       const rect = approachEl.getBoundingClientRect();
       if (rect.bottom < 0 || rect.top > window.innerHeight) return;
 
-      const viewMid = window.innerHeight * 0.5;
+      const viewMid = isMobileViewport() ? window.innerHeight * 0.7 : window.innerHeight * 0.5;
       let bestIdx = 0;
       let bestDist = Infinity;
 
@@ -2478,13 +2483,11 @@
       if (rect.bottom < 0 || rect.top > window.innerHeight) return;
 
       const vh = window.innerHeight;
-      const progress = Math.max(0, Math.min(1, (vh - rect.top) / (vh + rect.height)));
-      const yOffset = (progress - 0.5) * 14; // parallax subtil
-      contactBg.style.transform = `translate3d(0, ${yOffset}%, 0)`;
+      contactBg.style.transform = `translate3d(0, ${rect.top * 0.05}px, 0)`;
 
       // Le voile s'estompe progressivement à l'entrée dans l'écran
-      const enterP = Math.max(0, Math.min(1, (vh - rect.top) / (vh * 0.85)));
-      contactVeil.style.opacity = String(0.75 * (1 - enterP));
+      const enterP = Math.max(0, Math.min(1, (vh - rect.top) / (vh * 0.75)));
+      contactVeil.style.opacity = String(0.55 * (1 - enterP));
     }
 
     /* ========================================================================
